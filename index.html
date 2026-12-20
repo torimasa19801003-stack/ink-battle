@@ -46,7 +46,7 @@ function start(){mkMap();bullets=[];parts=[];time=90;mkEnts();
 function localInp(){
   const e=ents[myIdx];
   return{mx:(keys.d?1:0)-(keys.a?1:0),my:(keys.s?1:0)-(keys.w?1:0),
-    ang:Math.atan2(mouse.y-e.y,mouse.x-e.x),d:Math.hypot(mouse.x-e.x,mouse.y-e.y),fire:mouse.down,sub:!!keys.shift};
+    ang:Math.atan2(mouse.y-e.y,mouse.x-e.x),d:Math.hypot(mouse.x-e.x,mouse.y-e.y),fire:mouse.down||!!keys.l,sub:!!keys.shift};
 }
 function send(m){for(const c of conns)if(c.open)c.send(m)}
 function paint(x,y,r,team){
@@ -166,10 +166,11 @@ let last=performance.now(),tS=0,tI=0;
 function loop(n){requestAnimationFrame(loop);const dt=Math.min((n-last)/1000,.05);last=n;
   if(state==='play'){
     if(mode==='guest'){
-      tI+=dt;if(tI>.033&&hostConn&&hostConn.open&&ents){tI=0;hostConn.send({t:'i',i:localInp()})}
+      tI+=dt;if(tI>.025&&hostConn&&hostConn.open&&ents){tI=0;hostConn.send({t:'i',i:localInp()})}
+      for(const e of ents)if(e.px!==undefined){e.x+=(e.px-e.x)*Math.min(1,dt*20);e.y+=(e.py-e.y)*Math.min(1,dt*20)}
     }else{
       ents[myIdx].inp=localInp();update(dt);
-      if(mode==='host'){tS+=dt;if(tS>.05){tS=0;broadcast()}}
+      if(mode==='host'){tS+=dt;if(tS>.033){tS=0;broadcast()}}
     }
   }
   if(!grid)mkMap();
@@ -183,7 +184,9 @@ function broadcast(){
 }
 function applyState(m){
   time=m.time;state=m.st;
-  m.e.forEach((a,i)=>{const e=ents[i];e.x=a[0];e.y=a[1];e.hp=a[2];e.ang=a[3];e.dead=a[4];e.sub=!!a[5]});
+  m.e.forEach((a,i)=>{const e=ents[i];
+    if(e.px===undefined||Math.hypot(a[0]-e.x,a[1]-e.y)>80){e.x=a[0];e.y=a[1]}
+    e.px=a[0];e.py=a[1];e.hp=a[2];e.ang=a[3];e.dead=a[4];e.sub=!!a[5]});
   bullets=m.b.map(a=>({x:a[0],y:a[1],team:a[2],vx:0,vy:0,life:1}));
   for(let i=0;i<grid.length;i++)grid[i]=m.g.charCodeAt(i)-49;
 }
@@ -239,6 +242,7 @@ $('bJoin').onclick=()=>{
     c.on('close',()=>{reset();msg('ホストとの接続が切れました')});
   });
 };
+addEventListener('blur',()=>{keys={};mouse.down=false});
 addEventListener('keydown',e=>{if(e.target.tagName==='INPUT')return;keys[e.key.toLowerCase()]=true;if(e.key==='Shift')keys.shift=true});
 addEventListener('keyup',e=>{keys[e.key.toLowerCase()]=false;if(e.key==='Shift')keys.shift=false});
 cv.addEventListener('mousemove',e=>{const r=cv.getBoundingClientRect();mouse.x=(e.clientX-r.left)*W/r.width;mouse.y=(e.clientY-r.top)*H/r.height});
