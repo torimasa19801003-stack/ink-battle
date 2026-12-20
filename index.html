@@ -108,6 +108,7 @@ function update(dt){
   for(const b of bullets){
     b.x+=b.vx*dt;b.y+=b.vy*dt;b.life-=dt;
     if(solid(b.x,b.y)){b.life=0;paint(b.x-b.vx*dt,b.y-b.vy*dt,2,b.team)}
+    else paint(b.x,b.y,1,b.team);
     for(const e of ents)if(e.team!==b.team&&!e.dead&&!(e.sub)&&Math.hypot(e.x-b.x,e.y-b.y)<11){
       e.hp-=18;b.life=0;splash(b.x,b.y,b.team);break}
     if(b.life<=0){paint(b.x,b.y,2,b.team);splash(b.x,b.y,b.team)}
