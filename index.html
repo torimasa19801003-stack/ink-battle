@@ -1,17 +1,18 @@
-﻿<!DOCTYPE html>
-<html lang="ja"><head><meta charset="utf-8"><title>繧､繝ｳ繧ｯ繝舌ヨ繝ｫ</title>
+<!DOCTYPE html>
+<html lang="ja"><head><meta charset="utf-8"><title>インクバトル</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
 <style>
 body{margin:0;background:#111;color:#fff;font-family:sans-serif;text-align:center}
 canvas{background:#222;margin-top:8px;cursor:crosshair;max-width:100%}
 #hud{font-size:14px;opacity:.8}
 </style></head><body>
-<div id="hud">WASD:遘ｻ蜍・/ 繝槭え繧ｹ:迢吶≧ / 蟾ｦ繧ｯ繝ｪ繝・け:繧､繝ｳ繧ｯ逋ｺ蟆・/ Shift(髟ｷ謚ｼ縺・:閾ｪ蛻・・繧､繝ｳ繧ｯ縺ｫ貎懊ｋ(鬮倬溘・蝗槫ｾｩ繝ｻ蠑ｾ繧帝∩縺代ｋ)</div>
+<div id="hud">WASD:移動 / マウス:狙う / 左クリック:インク発射 / Shift(長押し):自分のインクに潜る(高速・回復・弾を避ける)</div>
 <div id="menu" style="margin:6px">
-  蜷郁ｨ闡・ <input id="word" placeholder="萓・ 縺ｲ縺ｿ縺､" size="12">
-  <button id="bSolo">縺ｲ縺ｨ繧翫〒髢句ｧ・/button>
-  <button id="bHost">驛ｨ螻九ｒ菴懊ｋ</button>
-  <button id="bJoin">蜷郁ｨ闡峨〒蜿ょ刈</button>
-  <button id="bStart" style="display:none">髢句ｧ・/ 繧ゅ≧荳蠎ｦ</button>
+  合言葉: <input id="word" placeholder="例: ひみつ" size="12">
+  <button id="bSolo">ひとりで開始</button>
+  <button id="bHost">部屋を作る</button>
+  <button id="bJoin">合言葉で参加</button>
+  <button id="bStart" style="display:none">開始 / もう一度</button>
   <span id="msg" style="margin-left:8px;color:#ffd54a"></span>
 </div>
 <canvas id="c" width="960" height="640"></canvas>
@@ -63,7 +64,7 @@ function shoot(e,ang){
 }
 function splash(x,y,team){for(let i=0;i<8;i++)parts.push({x,y,vx:(Math.random()-.5)*160,vy:(Math.random()-.5)*160,l:.4,team})}
 function update(dt){
-  time-=dt;if(time<=0){state='end';return}
+  time-=dt;if(time<=0){state='end';if(mode==='host'){broadcast();menuUpdate()}return}
   for(const e of ents){
     e.cd-=dt;
     if(e.dead>0){e.dead-=dt;if(e.dead<=0){e.hp=100;e.x=e.sx;e.y=e.sy;paint(e.x,e.y,3,e.team)}continue}
@@ -74,7 +75,6 @@ function update(dt){
       e.rt-=dt;
       if(e.rt<=0||Math.hypot(e.tx-e.x,e.ty-e.y)<20){
         e.rt=1+Math.random()*2;
-        // 謨ｵ濶ｲ/辟｡濶ｲ縺ｮ繝槭せ繧呈爾縺励※蜷代°縺・
         let best=null,bd=1e9;
         for(let k=0;k<12;k++){const gx=1+Math.random()*(GW-2)|0,gy=1+Math.random()*(GH-2)|0;
           if(walls[gy*GW+gx]||grid[gy*GW+gx]===e.team)continue;
@@ -94,7 +94,7 @@ function update(dt){
     }
     const on=cellAt(e.x,e.y);
     e.sub=sub&&on===e.team;
-    let sp=on===e.team?(e.sub?200:130):on===-1?110:on!==e.team?55:110;
+    let sp=on===e.team?(e.sub?200:130):on===-1?110:55;
     if(e.sub)fire=false;
     const l=Math.hypot(mx,my);if(l>0){mx/=l;my/=l}
     const nx=e.x+mx*sp*dt,ny=e.y+my*sp*dt;
@@ -119,46 +119,44 @@ function update(dt){
 function score(){let a=0,b=0;for(let i=0;i<grid.length;i++){if(grid[i]===0)a++;else if(grid[i]===1)b++}return[a,b]}
 function draw(){
   ctx.fillStyle='#2a2a33';ctx.fillRect(0,0,W,H);
+  let free=0;
   for(let j=0;j<GH;j++)for(let i=0;i<GW;i++){
     const k=j*GW+i;
     if(walls[k]){ctx.fillStyle='#555a66';ctx.fillRect(i*T,j*T,T,T)}
-    else if(grid[k]>=0){ctx.fillStyle=COL[grid[k]];ctx.fillRect(i*T,j*T,T,T)}
+    else{free++;if(grid[k]>=0){ctx.fillStyle=COL[grid[k]];ctx.fillRect(i*T,j*T,T,T)}}
   }
   for(const p of parts){ctx.fillStyle=COL[p.team];ctx.fillRect(p.x-2,p.y-2,4,4)}
   for(const b of bullets){ctx.fillStyle=COL[b.team];ctx.beginPath();ctx.arc(b.x,b.y,4,0,7);ctx.fill()}
-  const me=ents[myIdx];
-  for(const e of ents){
+  const me=ents?ents[myIdx]:null;
+  if(ents)for(const e of ents){
     if(e.dead>0)continue;
-    // 謨ｵ縺ｮ貎應ｼ上・謨ｵ濶ｲ繧､繝ｳ繧ｯ荳翫〒隕九∴縺ｪ縺・
-    if(e.sub&&e.team!==me.team&&false)continue;
     if(e.sub){ctx.fillStyle=COL[e.team];ctx.globalAlpha=.5;ctx.beginPath();ctx.ellipse(e.x,e.y,9,5,0,0,7);ctx.fill();ctx.globalAlpha=1;continue}
     ctx.fillStyle=COL[e.team];ctx.beginPath();ctx.arc(e.x,e.y,10,0,7);ctx.fill();
     ctx.strokeStyle='#fff';ctx.lineWidth=2;ctx.stroke();
     ctx.strokeStyle=DARK[e.team];ctx.lineWidth=5;ctx.beginPath();ctx.moveTo(e.x,e.y);
     ctx.lineTo(e.x+Math.cos(e.ang)*16,e.y+Math.sin(e.ang)*16);ctx.stroke();
-    ctx.fillStyle='#000';ctx.fillRect(e.x-10,e.y-18,20,3);ctx.fillStyle='#4f4';ctx.fillRect(e.x-10,e.y-18,20*e.hp/100,3);
+    ctx.fillStyle='#000';ctx.fillRect(e.x-10,e.y-18,20,3);ctx.fillStyle='#4f4';ctx.fillRect(e.x-10,e.y-18,20*Math.max(0,e.hp)/100,3);
+    if(e===me){ctx.fillStyle='#fff';ctx.beginPath();ctx.moveTo(e.x,e.y-24);ctx.lineTo(e.x-4,e.y-30);ctx.lineTo(e.x+4,e.y-30);ctx.fill()}
   }
-  // HUD
-  const[a,b]=score(),tot=a+b||1;
+  const[a,b]=score();
   ctx.fillStyle='#000a';ctx.fillRect(W/2-200,6,400,26);
-  ctx.fillStyle=COL[0];ctx.fillRect(W/2-198,8,396*a/(a+b+(grid.length-a-b)*0+1e-9>0?(GW*GH-walls.reduce((s,v)=>s+v,0)):1),22);
-  const free=GW*GH-walls.reduce((s,v)=>s+v,0);
+  ctx.fillStyle=COL[0];ctx.fillRect(W/2-198,8,396*a/free,22);
   ctx.fillStyle=COL[1];const bw=396*b/free;ctx.fillRect(W/2+198-bw,8,bw,22);
   ctx.fillStyle='#fff';ctx.font='bold 16px sans-serif';ctx.textAlign='center';
-  ctx.fillText(Math.ceil(Math.max(time,0))+'s',W/2,52);
-  if(me.dead>0){ctx.fillText('蠕ｩ豢ｻ縺ｾ縺ｧ '+Math.ceil(me.dead),W/2,H/2)}
+  ctx.fillText(Math.ceil(Math.max(time||0,0))+'s',W/2,52);
+  if(me&&me.dead>0){ctx.fillText('復活まで '+Math.ceil(me.dead),W/2,H/2)}
   if(state!=='play'){
     ctx.fillStyle='#000b';ctx.fillRect(0,0,W,H);ctx.fillStyle='#fff';ctx.font='bold 48px sans-serif';
-    if(state==='title'){ctx.fillText('繧､繝ｳ繧ｯ繝舌ヨ繝ｫ',W/2,H/2-20);ctx.font='22px sans-serif';ctx.fillText('蜷郁ｨ闡峨〒驛ｨ螻九ｒ菴懊ｋ/蜿ょ刈縺吶ｋ縺九√・縺ｨ繧翫〒髢句ｧ・,W/2,H/2+30)}
+    if(state==='title'){ctx.fillText('インクバトル',W/2,H/2-20);ctx.font='22px sans-serif';ctx.fillText('合言葉で部屋を作る/参加するか、ひとりで開始',W/2,H/2+30)}
     else{const pa=Math.round(a/free*100),pb=Math.round(b/free*100);
-      ctx.fillStyle=pa>pb?COL[0]:pa<pb?COL[1]:'#fff';
-      ctx.fillText(pa>pb?'WIN!':pa<pb?'LOSE...':'DRAW',W/2,H/2-30);
-      ctx.fillStyle='#fff';ctx.font='24px sans-serif';ctx.fillText(`繧ｪ繝ｬ繝ｳ繧ｸ ${pa}% - ${pb}% 繝悶Ν繝ｼ`,W/2,H/2+15);
-      ctx.fillText(mode==='guest'?'繝帙せ繝医・蜀埼幕蠕・■窶ｦ':'縲碁幕蟋・/ 繧ゅ≧荳蠎ｦ縲阪・繧ｿ繝ｳ縺ｧ蜀肴姶',W/2,H/2+55)}
+      const my=me?me.team:0,mine=my===0?pa:pb,theirs=my===0?pb:pa;
+      ctx.fillStyle=mine>theirs?COL[my]:mine<theirs?COL[1-my]:'#fff';
+      ctx.fillText(mine>theirs?'WIN!':mine<theirs?'LOSE...':'DRAW',W/2,H/2-30);
+      ctx.fillStyle='#fff';ctx.font='24px sans-serif';ctx.fillText(`オレンジ ${pa}% - ${pb}% ブルー`,W/2,H/2+15);
+      ctx.fillText(mode==='guest'?'ホストの再開待ち…':'「開始 / もう一度」ボタンで再戦',W/2,H/2+55)}
   }
 }
-let last=performance.now();
-let tS=0,tI=0;
+let last=performance.now(),tS=0,tI=0;
 function loop(n){const dt=Math.min((n-last)/1000,.05);last=n;
   if(state==='play'){
     if(mode==='guest'){
@@ -168,7 +166,8 @@ function loop(n){const dt=Math.min((n-last)/1000,.05);last=n;
       if(mode==='host'){tS+=dt;if(tS>.05){tS=0;broadcast()}}
     }
   }
-  if(grid)draw();else{mkMap();draw()}requestAnimationFrame(loop)}
+  if(!grid)mkMap();
+  draw();requestAnimationFrame(loop)}
 function broadcast(){
   send({t:'s',time,st:state,
     e:ents.map(e=>[e.x|0,e.y|0,e.hp|0,+e.ang.toFixed(2),e.dead>0?1:0,e.sub?1:0]),
@@ -177,33 +176,33 @@ function broadcast(){
 }
 function applyState(m){
   time=m.time;state=m.st;
-  m.e.forEach((a,i)=>{const e=ents[i];[e.x,e.y,e.hp,e.ang]=a;e.dead=a[4];e.sub=!!a[5]});
+  m.e.forEach((a,i)=>{const e=ents[i];e.x=a[0];e.y=a[1];e.hp=a[2];e.ang=a[3];e.dead=a[4];e.sub=!!a[5]});
   bullets=m.b.map(a=>({x:a[0],y:a[1],team:a[2],vx:0,vy:0,life:1}));
   for(let i=0;i<grid.length;i++)grid[i]=m.g.charCodeAt(i)-49;
 }
 const $=id=>document.getElementById(id),msg=t=>$('msg').textContent=t;
 const peerId=w=>'splatink-'+[...w.trim()].map(c=>c.codePointAt(0).toString(36)).join('-');
 function menuUpdate(){
-  const playing=state==='play';
-  $('menu').style.display=playing?'none':'block';
+  $('menu').style.display=state==='play'?'none':'block';
   $('bStart').style.display=mode==='host'?'':'none';
-  for(const b of['bSolo','bHost','bJoin'])$(b).style.display=(mode==='solo'||(!peer))?'':'none';
+  for(const b of['bSolo','bHost','bJoin'])$(b).style.display=(mode==='solo'&&!peer)?'':'none';
 }
 function reset(){if(peer){peer.destroy();peer=null}conns=[];hostConn=null;slots={};mode='solo';myIdx=0;state='title';menuUpdate()}
 $('bSolo').onclick=()=>{reset();start()};
 $('bStart').onclick=()=>start();
 $('bHost').onclick=()=>{
-  const w=$('word').value;if(!w.trim())return msg('蜷郁ｨ闡峨ｒ蜈･蜉帙＠縺ｦ縺上□縺輔＞');
-  reset();msg('謗･邯壻ｸｭ窶ｦ');
+  const w=$('word').value;if(!w.trim())return msg('合言葉を入力してください');
+  reset();msg('接続中…');
+  if(typeof Peer==='undefined')return msg('通信ライブラリを読み込めませんでした(ネット接続を確認)');
   peer=new Peer(peerId(w));
-  peer.on('error',e=>{msg(e.type==='unavailable-id'?'縺昴・蜷郁ｨ闡峨・菴ｿ逕ｨ荳ｭ縺ｧ縺・:'繧ｨ繝ｩ繝ｼ: '+e.type);reset()});
-  peer.on('open',()=>{mode='host';msg('驛ｨ螻九ｒ菴懈・縺励∪縺励◆縲ゆｻｲ髢薙↓蜷郁ｨ闡峨ｒ莨昴∴縺ｦ縲碁幕蟋九阪ｒ謚ｼ縺励※縺上□縺輔＞(蜿ょ刈閠・莠ｺ)');menuUpdate()});
+  peer.on('error',e=>{const t=e.type==='unavailable-id'?'その合言葉は使用中です':'エラー: '+e.type;reset();msg(t)});
+  peer.on('open',()=>{mode='host';msg('部屋を作成しました。仲間に合言葉を伝えて「開始」を押してください(参加者0人)');menuUpdate()});
   peer.on('connection',c=>{
     const idx=[3,1,4,2,5].find(i=>!slots[i]);
     c.on('open',()=>{
       if(idx===undefined){c.send({t:'full'});setTimeout(()=>c.close(),300);return}
       slots[idx]=c;conns.push(c);c.send({t:'welcome',idx});
-      msg('蜿ょ刈閠・ '+Object.keys(slots).length+'莠ｺ');
+      msg('参加者: '+Object.keys(slots).length+'人');
       if(state==='play'){if(ents)humanize(idx);c.send({t:'start'})}
     });
     c.on('data',m=>{
@@ -212,35 +211,33 @@ $('bHost').onclick=()=>{
     });
     c.on('close',()=>{
       if(slots[idx]===c){delete slots[idx];if(ents&&ents[idx])ents[idx].ai=true}
-      conns=conns.filter(x=>x!==c);msg('蜿ょ刈閠・ '+Object.keys(slots).length+'莠ｺ');
+      conns=conns.filter(x=>x!==c);msg('参加者: '+Object.keys(slots).length+'人');
     });
   });
 };
 $('bJoin').onclick=()=>{
-  const w=$('word').value;if(!w.trim())return msg('蜷郁ｨ闡峨ｒ蜈･蜉帙＠縺ｦ縺上□縺輔＞');
-  reset();msg('謗･邯壻ｸｭ窶ｦ');
+  const w=$('word').value;if(!w.trim())return msg('合言葉を入力してください');
+  reset();msg('接続中…');
+  if(typeof Peer==='undefined')return msg('通信ライブラリを読み込めませんでした(ネット接続を確認)');
   peer=new Peer();
-  peer.on('error',e=>{msg(e.type==='peer-unavailable'?'縺昴・蜷郁ｨ闡峨・驛ｨ螻九′隕九▽縺九ｊ縺ｾ縺帙ｓ':'繧ｨ繝ｩ繝ｼ: '+e.type);reset()});
+  peer.on('error',e=>{const t=e.type==='peer-unavailable'?'その合言葉の部屋が見つかりません':'エラー: '+e.type;reset();msg(t)});
   peer.on('open',()=>{
     const c=peer.connect(peerId(w));hostConn=c;
     c.on('data',m=>{
-      if(m.t==='welcome'){mode='guest';myIdx=m.idx;msg('蜿ょ刈縺励∪縺励◆縲ゅ・繧ｹ繝医・髢句ｧ九ｒ蠕・▲縺ｦ縺・∪縺・);menuUpdate()}
-      else if(m.t==='full'){msg('驛ｨ螻九′貅蜩｡縺ｧ縺・);reset()}
-      else if(m.t==='start'){mkMap();bullets=[];mkEnts();state='play';menuUpdate()}
-      else if(m.t==='s'&&ents&&state!==undefined){
-        applyState(m);if(m.st==='end')menuUpdate()
-      }
+      if(m.t==='welcome'){mode='guest';myIdx=m.idx;msg('参加しました。ホストの開始を待っています');menuUpdate()}
+      else if(m.t==='full'){reset();msg('部屋が満員です')}
+      else if(m.t==='start'){mkMap();bullets=[];parts=[];mkEnts();state='play';menuUpdate()}
+      else if(m.t==='s'&&ents){applyState(m);if(m.st==='end')menuUpdate()}
     });
-    c.on('close',()=>{msg('繝帙せ繝医→縺ｮ謗･邯壹′蛻・ｌ縺ｾ縺励◆');reset()});
+    c.on('close',()=>{reset();msg('ホストとの接続が切れました')});
   });
 };
-menuUpdate();
-addEventListener('keydown',e=>{keys[e.key.toLowerCase()]=true;if(e.key==='Shift')keys.shift=true});
+addEventListener('keydown',e=>{if(e.target.tagName==='INPUT')return;keys[e.key.toLowerCase()]=true;if(e.key==='Shift')keys.shift=true});
 addEventListener('keyup',e=>{keys[e.key.toLowerCase()]=false;if(e.key==='Shift')keys.shift=false});
 cv.addEventListener('mousemove',e=>{const r=cv.getBoundingClientRect();mouse.x=(e.clientX-r.left)*W/r.width;mouse.y=(e.clientY-r.top)*H/r.height});
-cv.addEventListener('mousedown',e=>{mouse.down=true});
+cv.addEventListener('mousedown',()=>{mouse.down=true});
 addEventListener('mouseup',()=>mouse.down=false);
 cv.addEventListener('contextmenu',e=>e.preventDefault());
+menuUpdate();
 requestAnimationFrame(loop);
 </script></body></html>
-
