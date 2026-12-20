@@ -46,7 +46,7 @@ function start(){mkMap();bullets=[];parts=[];time=90;mkEnts();
 function localInp(){
   const e=ents[myIdx];
   return{mx:(keys.d?1:0)-(keys.a?1:0),my:(keys.s?1:0)-(keys.w?1:0),
-    ang:Math.atan2(mouse.y-e.y,mouse.x-e.x),fire:mouse.down,sub:!!keys.shift};
+    ang:Math.atan2(mouse.y-e.y,mouse.x-e.x),d:Math.hypot(mouse.x-e.x,mouse.y-e.y),fire:mouse.down,sub:!!keys.shift};
 }
 function send(m){for(const c of conns)if(c.open)c.send(m)}
 function paint(x,y,r,team){
@@ -57,10 +57,11 @@ function paint(x,y,r,team){
     grid[gy*GW+gx]=team}
 }
 const cellAt=(x,y)=>{const i=x/T|0,j=y/T|0;return(i<0||j<0||i>=GW||j>=GH)?-1:grid[j*GW+i]};
-function shoot(e,ang){
+function shoot(e,ang,dist){
   if(e.cd>0)return;e.cd=.11;
   const a=ang+(Math.random()-.5)*.12,s=420+Math.random()*60;
-  bullets.push({x:e.x,y:e.y,vx:Math.cos(a)*s,vy:Math.sin(a)*s,team:e.team,life:.38+Math.random()*.1,o:e});
+  const life=dist>0?Math.max(.03,Math.min(.45,dist/s)):.38+Math.random()*.1;
+  bullets.push({x:e.x,y:e.y,vx:Math.cos(a)*s,vy:Math.sin(a)*s,team:e.team,life,o:e});
 }
 function splash(x,y,team){for(let i=0;i<8;i++)parts.push({x,y,vx:(Math.random()-.5)*160,vy:(Math.random()-.5)*160,l:.4,team})}
 function update(dt){
@@ -68,9 +69,9 @@ function update(dt){
   for(const e of ents){
     e.cd-=dt;
     if(e.dead>0){e.dead-=dt;if(e.dead<=0){e.hp=100;e.x=e.sx;e.y=e.sy;paint(e.x,e.y,3,e.team)}continue}
-    let mx=0,my=0,sub=false,fire=false;
+    let mx=0,my=0,sub=false,fire=false,aimD=0;
     if(!e.ai){
-      const q=e.inp;mx=q.mx;my=q.my;e.ang=q.ang;fire=q.fire;sub=q.sub;
+      const q=e.inp;mx=q.mx;my=q.my;e.ang=q.ang;fire=q.fire;sub=q.sub;aimD=q.d;
     }else{
       e.rt-=dt;
       if(e.rt<=0||Math.hypot(e.tx-e.x,e.ty-e.y)<20){
@@ -83,7 +84,7 @@ function update(dt){
       }
       let near=null,nd=260;
       for(const o of ents)if(o.team!==e.team&&!o.dead&&!(o.sub&&cellAt(o.x,o.y)===o.team)){const d=Math.hypot(o.x-e.x,o.y-e.y);if(d<nd){nd=d;near=o}}
-      if(near){e.ang=Math.atan2(near.y-e.y,near.x-e.x)+(Math.random()-.5)*.15;fire=true;
+      if(near){e.ang=Math.atan2(near.y-e.y,near.x-e.x)+(Math.random()-.5)*.15;fire=true;aimD=nd+30;
         const dx=near.x-e.x,dy=near.y-e.y,l=Math.hypot(dx,dy)||1;
         if(nd<120){mx=-dx/l;my=-dy/l}else{mx=-dy/l*.7;my=dx/l*.7}
         if(e.hp<40&&cellAt(e.x,e.y)===e.team)sub=true;
@@ -102,7 +103,7 @@ function update(dt){
     if(e.sub&&e.hp<100)e.hp=Math.min(100,e.hp+60*dt);
     else if(on===e.team&&e.hp<100)e.hp=Math.min(100,e.hp+8*dt);
     if(on!==-1&&on!==e.team)e.hp-=6*dt*(e.ai?0:1);
-    if(fire)shoot(e,e.ang);
+    if(fire)shoot(e,e.ang,aimD);
     if(e.hp<=0){e.dead=3;splash(e.x,e.y,e.team);for(let i=0;i<3;i++)paint(e.x+(Math.random()-.5)*50,e.y+(Math.random()-.5)*50,3,1-e.team)}
   }
   for(const b of bullets){
@@ -209,7 +210,7 @@ $('bHost').onclick=()=>{
     });
     c.on('data',m=>{
       if(m.t==='i'&&ents&&slots[idx]===c&&ents[idx].inp){const q=m.i;
-        ents[idx].inp={mx:Math.max(-1,Math.min(1,+q.mx||0)),my:Math.max(-1,Math.min(1,+q.my||0)),ang:+q.ang||0,fire:!!q.fire,sub:!!q.sub}}
+        ents[idx].inp={mx:Math.max(-1,Math.min(1,+q.mx||0)),my:Math.max(-1,Math.min(1,+q.my||0)),ang:+q.ang||0,d:Math.max(0,Math.min(600,+q.d||0)),fire:!!q.fire,sub:!!q.sub}}
     });
     c.on('close',()=>{
       if(slots[idx]===c){delete slots[idx];if(ents&&ents[idx])ents[idx].ai=true}
