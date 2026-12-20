@@ -21,7 +21,7 @@ canvas{background:#222;margin-top:8px;cursor:crosshair;max-width:100%}
 const W=960,H=640,T=16,GW=W/T,GH=H/T;
 const cv=document.getElementById('c'),ctx=cv.getContext('2d');
 const COL=['#ff7a00','#2bd1ff'],DARK=['#b34f00','#0f8aad'];
-let grid,walls,ents,bullets,parts,time,state='title',mouse={x:W/2,y:H/2,down:false},keys={};
+let grid,walls,ents,bullets=[],parts=[],time=90,state='title',mouse={x:W/2,y:H/2,down:false},keys={};
 function mkMap(){
   grid=new Int8Array(GW*GH).fill(-1);walls=new Uint8Array(GW*GH);
   const box=(x,y,w,h)=>{for(let i=x;i<x+w;i++)for(let j=y;j<y+h;j++)walls[j*GW+i]=1};
@@ -157,7 +157,7 @@ function draw(){
   }
 }
 let last=performance.now(),tS=0,tI=0;
-function loop(n){const dt=Math.min((n-last)/1000,.05);last=n;
+function loop(n){requestAnimationFrame(loop);const dt=Math.min((n-last)/1000,.05);last=n;
   if(state==='play'){
     if(mode==='guest'){
       tI+=dt;if(tI>.033&&hostConn&&hostConn.open&&ents){tI=0;hostConn.send({t:'i',i:localInp()})}
@@ -167,7 +167,8 @@ function loop(n){const dt=Math.min((n-last)/1000,.05);last=n;
     }
   }
   if(!grid)mkMap();
-  draw();requestAnimationFrame(loop)}
+  try{draw()}catch(err){console.error(err)}
+}
 function broadcast(){
   send({t:'s',time,st:state,
     e:ents.map(e=>[e.x|0,e.y|0,e.hp|0,+e.ang.toFixed(2),e.dead>0?1:0,e.sub?1:0]),
