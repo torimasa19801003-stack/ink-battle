@@ -95,7 +95,11 @@ function update(dt){
       }
     }
     const on=cellAt(e.x,e.y);
+    const wasSub=e.sub;
     e.sub=sub&&on===e.team;
+    if(wasSub&&!e.sub)e.lock=.4;
+    e.lock=Math.max(0,(e.lock||0)-dt);
+    if(e.lock>0)fire=false;
     let sp=on===e.team?(e.sub?200:130):on===-1?110:55;
     if(e.sub)fire=false;
     const l=Math.hypot(mx,my);if(l>0){mx/=l;my/=l}
