@@ -101,7 +101,7 @@ function update(dt){
     const l=Math.hypot(mx,my);if(l>0){mx/=l;my/=l}
     const nx=e.x+mx*sp*dt,ny=e.y+my*sp*dt;
     if(!solid(nx,e.y))e.x=nx;if(!solid(e.x,ny))e.y=ny;
-    if(e.sub&&e.hp<100)e.hp=Math.min(100,e.hp+60*dt);
+    if(e.sub&&e.hp<100)e.hp=Math.min(100,e.hp+20*dt);
     else if(on===e.team&&e.hp<100)e.hp=Math.min(100,e.hp+8*dt);
     if(on!==-1&&on!==e.team)e.hp-=6*dt*(e.ai?0:1);
     if(fire)shoot(e,e.ang,aimD);
