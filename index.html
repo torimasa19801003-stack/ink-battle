@@ -11,6 +11,7 @@ canvas{background:#222;margin-top:8px;cursor:crosshair;max-width:100%}
   合言葉: <input id="word" placeholder="例: ひみつ" size="12">
   <button id="bSolo">ひとりで開始</button>
   <button id="bHost">部屋を作る</button>
+  <select id="team"><option value="">チーム:おまかせ</option><option value="0">オレンジ(ホストと同じ)</option><option value="1">ブルー(ホストの敵)</option></select>
   <button id="bJoin">合言葉で参加</button>
   <button id="bStart" style="display:none">開始 / もう一度</button>
   <span id="msg" style="margin-left:8px;color:#ffd54a"></span>
@@ -208,15 +209,19 @@ $('bHost').onclick=()=>{
   peer.on('error',e=>{const t=e.type==='unavailable-id'?'その合言葉は使用中です':'エラー: '+e.type;reset();msg(t)});
   peer.on('open',()=>{mode='host';msg('部屋を作成しました。仲間に合言葉を伝えて「開始」を押してください(参加者0人)');menuUpdate()});
   peer.on('connection',c=>{
-    const idx=[3,1,4,2,5].find(i=>!slots[i]);
-    c.on('open',()=>{
-      if(idx===undefined){c.send({t:'full'});setTimeout(()=>c.close(),300);return}
-      slots[idx]=c;conns.push(c);c.send({t:'welcome',idx});
-      msg('参加者: '+Object.keys(slots).length+'人');
-      if(state==='play'){if(ents)humanize(idx);c.send({t:'start'})}
-    });
+    let idx;
     c.on('data',m=>{
-      if(m.t==='i'&&ents&&slots[idx]===c&&ents[idx].inp){const q=m.i;
+      if(m.t==='j'&&idx===undefined){
+        const T0=[1,2],T1=[3,4,5];
+        const order=m.team===0?[...T0,...T1]:m.team===1?[...T1,...T0]:[3,1,4,2,5];
+        idx=order.find(i=>!slots[i]);
+        if(idx===undefined){c.send({t:'full'});setTimeout(()=>c.close(),300);return}
+        slots[idx]=c;conns.push(c);c.send({t:'welcome',idx});
+        msg('参加者: '+Object.keys(slots).length+'人');
+        if(state==='play'){if(ents)humanize(idx);c.send({t:'start'})}
+        return;
+      }
+      if(m.t==='i'&&idx!==undefined&&ents&&slots[idx]===c&&ents[idx].inp){const q=m.i;
         ents[idx].inp={mx:Math.max(-1,Math.min(1,+q.mx||0)),my:Math.max(-1,Math.min(1,+q.my||0)),ang:+q.ang||0,d:Math.max(0,Math.min(600,+q.d||0)),fire:!!q.fire,sub:!!q.sub}}
     });
     c.on('close',()=>{
@@ -233,6 +238,8 @@ $('bJoin').onclick=()=>{
   peer.on('error',e=>{const t=e.type==='peer-unavailable'?'その合言葉の部屋が見つかりません':'エラー: '+e.type;reset();msg(t)});
   peer.on('open',()=>{
     const c=peer.connect(peerId(w));hostConn=c;
+    const pref=$('team').value;
+    c.on('open',()=>c.send({t:'j',team:pref===''?-1:+pref}));
     c.on('data',m=>{
       if(m.t==='welcome'){mode='guest';myIdx=m.idx;msg('参加しました。ホストの開始を待っています');menuUpdate()}
       else if(m.t==='full'){reset();msg('部屋が満員です')}
